@@ -1,7 +1,8 @@
 // 格式常數。標示「定死」的項目改動時必須提高 SCHEMA_VERSION 並附轉換腳本。
 
-export const SCHEMA_VERSION = 1;
-export const SUPPORTED_SCHEMA_VERSIONS = [1];
+// 版本 2：kb.json 新增選填的 department（部門）。版本 1 的知識庫照常可讀，用 kb upgrade 升級
+export const SCHEMA_VERSION = 2;
+export const SUPPORTED_SCHEMA_VERSIONS = [1, 2];
 
 // 定死：知識庫代號、分類、頁面名稱共用的規則（小寫英數加連字號）
 export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -13,7 +14,11 @@ export const PAGE_TYPES = ['summary', 'entity', 'concept', 'howto', 'comparison'
 export const FRONTMATTER_FIELDS = ['title', 'type', 'summary', 'keywords', 'aliases', 'sources', 'updated'];
 
 // 定死：kb.json 欄位
-export const KB_JSON_FIELDS = ['name', 'title', 'description', 'owner', 'category', 'schema_version', 'confidentiality'];
+export const KB_JSON_FIELDS = ['name', 'title', 'description', 'owner', 'department', 'category', 'schema_version', 'confidentiality'];
+
+// department 從這個結構版本開始才有；選填，個人知識庫可以不填
+export const DEPARTMENT_SINCE_VERSION = 2;
+export const DEPARTMENT_MAX_CHARS = 40;
 
 // 機密等級，由低到高。掛載時與使用者端設定的 max_confidentiality 比較
 export const CONFIDENTIALITY_LEVELS = ['public', 'internal', 'confidential'];

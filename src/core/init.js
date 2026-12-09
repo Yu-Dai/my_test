@@ -27,11 +27,11 @@ export function appendLog(root, heading, lines = []) {
   fs.writeFileSync(abs, `${head}\n## [${today()}] ${heading}\n${lines.length ? `\n${lines.join('\n')}\n` : ''}`);
 }
 
-const INIT_EXAMPLE = 'kb init D:/kb/uart-driver --name uart-driver --title "UART 驅動程式知識庫" --description "示範板 UART 的規格與驅動程式" --owner firmware-team --category driver --confidentiality internal';
+const INIT_EXAMPLE = 'kb init D:/kb/uart-driver --name uart-driver --title "UART 驅動程式知識庫" --description "示範板 UART 的規格與驅動程式" --owner firmware-team --category driver --confidentiality internal --department "韌體開發部"';
 
 /**
  * @param {string} dir 要建立的知識庫資料夾（不存在或是空的）
- * @param {object} fields name、title、description、owner、category、confidentiality
+ * @param {object} fields name、title、description、owner、category、confidentiality；department 選填
  * @returns {{ code: number, text: string }}
  */
 export function initKb(dir, fields) {
@@ -41,9 +41,16 @@ export function initKb(dir, fields) {
 
   const missing = INIT_FIELDS.filter((k) => typeof fields[k] !== 'string' || !fields[k].trim());
   if (missing.length) {
-    return fail(`缺少欄位：${missing.map((k) => `--${k}`).join('、')}`, `向使用者問清楚這些欄位（不要自己編），再執行一次。完整範例：\n    ${INIT_EXAMPLE}\n    name 與 category 只能用小寫英數加連字號。`);
+    return fail(`缺少欄位：${missing.map((k) => `--${k}`).join('、')}`, `向使用者問清楚這些欄位（不要自己編），再執行一次。完整範例：\n    ${INIT_EXAMPLE}\n    name 與 category 只能用小寫英數加連字號。--department 選填，個人知識庫可以不寫。`);
   }
-  const meta = { ...Object.fromEntries(INIT_FIELDS.slice(0, 5).map((k) => [k, fields[k].trim()])), schema_version: SCHEMA_VERSION, confidentiality: fields.confidentiality.trim() };
+  const department = typeof fields.department === 'string' ? fields.department.trim() : '';
+  const meta = {
+    ...Object.fromEntries(INIT_FIELDS.slice(0, 4).map((k) => [k, fields[k].trim()])),
+    ...(department ? { department } : {}),
+    category: fields.category.trim(),
+    schema_version: SCHEMA_VERSION,
+    confidentiality: fields.confidentiality.trim(),
+  };
   const check = validateKbJson(JSON.stringify(meta));
   if (check.issues.length) {
     return fail(check.issues.map((i) => `${i.message}（正確寫法：${i.example}）`).join('；'), '修正欄位後再執行一次 kb init');

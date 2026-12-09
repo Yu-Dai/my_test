@@ -1,4 +1,4 @@
-import { CONFIDENTIALITY_LEVELS, KB_JSON_FIELDS, SCHEMA_VERSION, SLUG_RE, SUPPORTED_SCHEMA_VERSIONS } from './constants.js';
+import { CONFIDENTIALITY_LEVELS, DEPARTMENT_MAX_CHARS, DEPARTMENT_SINCE_VERSION, KB_JSON_FIELDS, SCHEMA_VERSION, SLUG_RE, SUPPORTED_SCHEMA_VERSIONS } from './constants.js';
 
 export const KB_JSON_EXAMPLE = JSON.stringify(
   {
@@ -6,6 +6,7 @@ export const KB_JSON_EXAMPLE = JSON.stringify(
     title: 'UART 驅動程式知識庫',
     description: '示範板 UART 控制器的規格、驅動程式與除錯方法',
     owner: 'firmware-team',
+    department: '韌體開發部',
     category: 'driver',
     schema_version: SCHEMA_VERSION,
     confidentiality: 'public',
@@ -44,6 +45,13 @@ export function validateKbJson(text) {
   }
   for (const key of ['title', 'description', 'owner']) {
     if (typeof meta[key] !== 'string' || !meta[key].trim()) err(`kbjson-${key}`, `${key} 必填，且必須是文字`, `"${key}": "..."`);
+  }
+  if (meta.department !== undefined) {
+    if (meta.schema_version < DEPARTMENT_SINCE_VERSION) {
+      err('kbjson-department-version', `department 是結構版本 ${DEPARTMENT_SINCE_VERSION} 才有的欄位，這個知識庫是版本 ${meta.schema_version}`, `執行 kb upgrade --department "${String(meta.department).trim() || '部門名稱'}"，不要手動改 schema_version`);
+    } else if (typeof meta.department !== 'string' || !meta.department.trim() || /[\r\n]/.test(meta.department) || meta.department.length > DEPARTMENT_MAX_CHARS) {
+      err('kbjson-department', `department 有填的話必須是一行文字，最多 ${DEPARTMENT_MAX_CHARS} 字；不屬於任何部門就整個欄位不要寫`, '"department": "韌體開發部"');
+    }
   }
   if (!CONFIDENTIALITY_LEVELS.includes(meta.confidentiality)) {
     err('kbjson-confidentiality', `confidentiality 必須是 ${CONFIDENTIALITY_LEVELS.join('、')} 其中之一（由低到高）`, '"confidentiality": "internal"');

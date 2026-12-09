@@ -44,7 +44,7 @@ test('init：建立結構、kb.json、SCHEMA.md、git repo，且整庫檢查合�
   for (const f of ['kb.json', 'SCHEMA.md', 'index.md', 'log.md', '.gitattributes', '.gitignore', '.kb/provenance.json', '.kb/search-index.json', '.kb/query-tests.json', 'raw/.gitkeep', 'wiki/.gitkeep', 'assets/.gitkeep']) {
     assert.ok(fs.existsSync(path.join(root, ...f.split('/'))), f);
   }
-  assert.deepEqual(JSON.parse(read(root, 'kb.json')), { ...FIELDS, schema_version: 1, confidentiality: 'public' });
+  assert.deepEqual(JSON.parse(read(root, 'kb.json')), { ...FIELDS, schema_version: 2, confidentiality: 'public' });
   assert.match(read(root, 'SCHEMA.md'), /^# 測試知識庫：維護規則/);
   assert.doesNotMatch(read(root, 'SCHEMA.md'), /\{\{/);
   assert.match(read(root, 'log.md'), new RegExp(`## \\[${today()}\\] init \\| test-kb`));

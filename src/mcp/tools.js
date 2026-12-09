@@ -77,7 +77,7 @@ export function getWikiInfo(mounts, args = {}) {
     }
     const out = [`已掛載 ${kbs.length} 個知識庫${category ? `（分類 ${category}）` : ''}：`, ''];
     for (const k of kbs) {
-      out.push(`- 代號 ${k.name}｜${k.meta.title}｜分類 ${k.meta.category}｜${k.pages.size} 頁${sharedNote(k)}`);
+      out.push(`- 代號 ${k.name}｜${k.meta.title}｜${k.meta.department ? `部門 ${k.meta.department}｜` : ''}分類 ${k.meta.category}｜${k.pages.size} 頁${sharedNote(k)}`);
       out.push(`  ${k.meta.description}`);
       if (k.shared?.state === 'failed') out.push(`  注意：這次無法從共享資料夾更新（${k.shared.error}），目前使用的是本機快取，內容可能不是最新的。`);
     }

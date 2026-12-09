@@ -9,15 +9,17 @@ import {
   searchWiki, staleIndexes, toPosix, validatePage, writeIndexes, pathToPageId, listFiles,
   initKb, ingestAbort, ingestCommit, ingestKeep, ingestPart, ingestStart, ingestStatus,
   cloneKb, pullKb, pushKb, shareKb,
-  changes, editCommit, git, isRepoRoot, lintKb, queryTestAdd, queryTestRemove, queryTestRun, undoLast,
+  changes, editCommit, git, isRepoRoot, lintKb, queryTestAdd, queryTestRemove, queryTestRun, undoLast, upgradeKb,
   trustLocation, configGet, configPath, configSet, configUnset, mountAdd, mountDisable, mountEnable, mountList, mountRemove,
 } from '../core/index.js';
 
 const USAGE = `用法：kb <指令> [參數] [--kb <知識庫路徑>]
 
 維護指令：
-  init <資料夾> --name --title --description --owner --category --confidentiality
-                        建立新的知識庫
+  init <資料夾> --name --title --description --owner --category --confidentiality [--department]
+                        建立新的知識庫；--department（部門）選填
+  upgrade [--department "<部門>"]
+                        把 kb.json 升到目前的結構版本；可同時填上或修改部門
   ingest start [來源檔] 開始處理一份來源；不給來源檔則列出待處理的來源
   ingest part <段數>    讀取來源的第幾段（來源較長時）
   ingest keep <頁面代號...>  更新來源時：這些需要檢查的頁面看過了，不用改
@@ -128,6 +130,10 @@ function grepCommand(root, opts, scope) {
 const commands = {
   init(opts) {
     return done(initKb(opts._[0], opts));
+  },
+
+  upgrade(opts) {
+    return done(upgradeKb(needRoot(opts), opts));
   },
 
   ingest(opts) {
@@ -281,7 +287,7 @@ const commands = {
     const m = kb.meta ?? {};
     const cats = new Map();
     for (const id of kb.pages.keys()) cats.set(id.split('/')[0], (cats.get(id.split('/')[0]) ?? 0) + 1);
-    console.log(`代號：${m.name}\n名稱：${m.title}\n描述：${m.description}\n擁有者：${m.owner}\n分類：${m.category}\n結構版本：${m.schema_version}\n機密等級：${m.confidentiality}`);
+    console.log(`代號：${m.name}\n名稱：${m.title}\n描述：${m.description}\n擁有者：${m.owner}\n部門：${m.department ?? '（未填）'}\n分類：${m.category}\n結構版本：${m.schema_version}\n機密等級：${m.confidentiality}`);
     console.log(`頁數：${kb.pages.size}（${[...cats].map(([c, n]) => `${c} ${n}`).join('、')}）\n來源：${kb.rawFiles.length} 份`);
     return 0;
   },

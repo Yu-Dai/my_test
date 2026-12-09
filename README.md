@@ -160,10 +160,10 @@ MCP 只讀不寫。模型只需要給「知識庫代號」與「頁面代號」�
 ### 流程
 
 ```
-kb init <資料夾> --name <代號> --title "<名稱>" --description "<描述>" --owner <擁有者> --category <分類> --confidentiality <機密等級>
+kb init <資料夾> --name <代號> --title "<名稱>" --description "<描述>" --owner <擁有者> --category <分類> --confidentiality <機密等級> [--department "<部門>"]
 ```
 
-建立資料夾結構、`kb.json`、`SCHEMA.md` 與 git repo。接著把來源文字檔放進 `raw/`，然後：
+建立資料夾結構、`kb.json`、`SCHEMA.md` 與 git repo。`--department`（這個知識庫屬於哪個部門）選填，個人知識庫可以不寫。接著把來源文字檔放進 `raw/`，然後：
 
 ```
 kb ingest start                列出待處理的來源
@@ -209,6 +209,7 @@ kb test add --terms "<關鍵字,關鍵字>" --expect <頁面代號> [--rank <名
 kb test remove <題號>
 kb undo                撤銷最近一次 ingest 或 commit
 kb rebuild             重新產生 index.md 與搜尋索引
+kb upgrade [--department "<部門>"]   把 kb.json 升到目前的結構版本；可同時填上或修改部門
 ```
 
 - `kb lint` 檢查：格式錯誤、斷連結、來源引用失效、孤立頁面、標題重複、尚未處理或處理後有更新的來源、
@@ -218,6 +219,9 @@ kb rebuild             重新產生 index.md 與搜尋索引
 - `kb undo` 會新增一筆反向的 commit，不改寫歷史，所以已經推到共享資料夾的變更也能撤銷。
   可以連續執行，一次退一筆。撤銷 ingest 後來源檔仍留在 `raw/`，回到待處理狀態。
 - `log.md` 只增不改：撤銷時原本的紀錄保留，另外附加一筆 undo。
+- 結構版本：目前是 2，比版本 1 多了 `kb.json` 的 `department`。版本 1 的知識庫照常可以讀取與維護；要填部門時執行
+  `kb upgrade --department "<部門>"`，它會改 `kb.json`、重新產生索引並做成一筆 commit。不要手動改 `schema_version`。
+  舊版的工具讀不了版本 2 的知識庫，共享知識庫升級前，請確認使用者都已更新工具。
 
 ### 共享知識庫
 
@@ -279,6 +283,7 @@ node <repo>/src/cli/kb.js resolve <來源引用>       顯示來源引用所指�
   .kb/         搜尋索引、來源與頁面對應表、檢索測試題（腳本產生）
 ```
 
+- `kb.json` 的欄位：`name`、`title`、`description`、`owner`、`department`（選填，一行文字）、`category`、`schema_version`、`confidentiality`。
 - 頁面代號：`分類/名稱`，都用小寫英數加連字號。中文放在 `title`。
 - 連結：`[[分類/名稱]]`、`[[分類/名稱|顯示文字]]`、`[[知識庫代號:分類/名稱]]`。
 - 路徑一律從知識庫根目錄寫起：`raw/spec.md`、`assets/xxx.png`。

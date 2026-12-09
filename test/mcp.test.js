@@ -76,7 +76,7 @@ test('GetWikiInfo：不帶參數列出名片，可用分類過濾', () => {
   const m = new Mounts([SAMPLE_KB, otherKb()]);
   const out = getWikiInfo(m);
   assert.match(out, /已掛載 2 個知識庫/);
-  assert.match(out, /代號 sample-uart｜DB1 UART 範例知識庫｜分類 driver｜12 頁/);
+  assert.match(out, /代號 sample-uart｜DB1 UART 範例知識庫｜部門 韌體開發部｜分類 driver｜12 頁/);
   assert.match(out, /代號 other｜/);
   assert.match(out, /下一步：/);
   const filtered = getWikiInfo(m, { category: 'notes' });

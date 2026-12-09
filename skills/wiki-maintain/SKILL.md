@@ -33,10 +33,11 @@ description: 建立與維護 LLM Wiki 知識庫。使用者要求建立知識庫
 ## 建立新的知識庫
 
 1. 向使用者問這六項：代號（name）、名稱（title）、一句話描述（description）、擁有者（owner）、分類（category）、機密等級（confidentiality，只能是 `public`、`internal`、`confidential` 其中之一）。
+   另外問這個知識庫屬於哪個部門（department）。個人知識庫或使用者說沒有時，不要加 `--department`。
 2. 執行：
 
    ```
-   kb init <資料夾> --name <代號> --title "<名稱>" --description "<描述>" --owner <擁有者> --category <分類> --confidentiality <機密等級>
+   kb init <資料夾> --name <代號> --title "<名稱>" --description "<描述>" --owner <擁有者> --category <分類> --confidentiality <機密等級> --department "<部門>"
    ```
 
 3. 照輸出的「下一步」做。

@@ -305,7 +305,7 @@ test('掛載共享知識庫：下載前、下載後、有新內容、離線', as
   const info = getWikiInfo(m);
   assert.match(info, /代號 shared-kb｜共享知識庫｜分類 test｜1 頁｜共享（本機快取更新於 \d{4}-\d{2}-\d{2} \d{2}:\d{2}）/);
   assert.doesNotMatch(info, /沒有掛載成功|正在檢查更新/);
-  assert.match(info, /代號 sample-uart｜DB1 UART 範例知識庫｜分類 driver｜12 頁\n/);
+  assert.match(info, /代號 sample-uart｜DB1 UART 範例知識庫｜部門 韌體開發部｜分類 driver｜12 頁\n/);
   assert.match(readWiki(m, { kb: 'shared-kb', pages: ['topic/alpha'] }), /標題：阿法/);
   // 讀的是快取，不是共享資料夾，也不是維護者的工作複本
   assert.equal(m.get('shared-kb').root, cachePathFor(cache, remote));
