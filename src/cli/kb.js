@@ -8,7 +8,7 @@ import {
   checkKb, findKbRoot, formatGrepHits, formatReport, grepAdvice, grepSearch, parseContext, loadKb, readFilesForGrep, readSearchIndex, readTextFile, resolveSourceRef, LIMITS,
   searchWiki, staleIndexes, toPosix, validatePage, writeIndexes, pathToPageId, listFiles,
   initKb, ingestAbort, ingestCommit, ingestKeep, ingestPart, ingestStart, ingestStatus,
-  cloneKb, pullKb, pushKb, shareKb,
+  cloneKb, pullKb, pushKb, shareKb, remoteInfo, unlockKb, keyCheck, keyRenew, keyStatus,
   changes, editCommit, git, isRepoRoot, lintKb, queryTestAdd, queryTestRemove, queryTestRun, sourceRemove, undoLast,
   trustLocation, configGet, configPath, configSet, configUnset, mountAdd, mountDisable, mountEnable, mountList, mountRemove,
 } from '../core/index.js';
@@ -40,6 +40,11 @@ const USAGE = `用法：kb <指令> [參數] [--kb <知識庫路徑>]
   push                  把本機的變更推到共享位置
   pull                  取得共享位置上別人推送的變更
   clone <共享路徑> <資料夾>  從共享位置取得工作複本（其他維護者用）；可加 --trust
+  remote                顯示和共享位置的關係：尚未推送、尚未取得的筆數與金鑰狀態；可加 --json、--offline
+  unlock <維護金鑰>     輸入維護金鑰。共享知識庫有金鑰時，解鎖後才能入庫與推送
+  key                   顯示這個工作複本的金鑰狀態
+  key new               換一把新的維護金鑰（舊的隨即失效）；共享位置還沒有金鑰時是設定第一把
+  key check <共享路徑> <維護金鑰>  還沒取得工作複本前，確認金鑰對不對
   trust <共享路徑>      信任共享位置。git 以「無法確認擁有者」拒絕讀取時使用，常見於網路磁碟機
 
 使用端指令（設定 wiki MCP 要掛載哪些知識庫，不需要在知識庫資料夾內執行）：
@@ -73,6 +78,8 @@ function parseArgs(argv) {
     if (a === '--draft') opts.draft = true;
     else if (a === '--yes') opts.yes = true;
     else if (a === '--trust') opts.trust = true;
+    else if (a === '--json') opts.json = true;
+    else if (a === '--offline') opts.offline = true;
     else if (a === '--help' || a === '-h') opts.help = true;
     else if (a.startsWith('--')) opts[a.slice(2)] = argv[++i];
     else opts._.push(a);
@@ -154,6 +161,22 @@ const commands = {
 
   clone(opts) {
     return done(cloneKb(opts._[0], opts._[1], { trust: opts.trust }));
+  },
+
+  remote(opts) {
+    return done(remoteInfo(needRoot(opts), { json: opts.json, offline: opts.offline }));
+  },
+
+  unlock(opts) {
+    return done(unlockKb(needRoot(opts), opts._[0]));
+  },
+
+  key(opts) {
+    const sub = opts._.shift();
+    if (sub === 'check') return done(keyCheck(opts._[0], opts._[1]));
+    if (sub === 'new') return done(keyRenew(needRoot(opts)));
+    if (sub) fail(`key 後面只能接 new、check，或不接（顯示狀態），目前是「${sub}」`, 'kb key');
+    return done(keyStatus(needRoot(opts)));
   },
 
   trust(opts) {

@@ -21,6 +21,7 @@ import { loadKb } from './kb.js';
 import { listHeadings } from './markdown.js';
 import { PROVENANCE_PATH, hashFile, pendingSources, readProvenance, recordIngest, refreshPages, writeProvenance } from './provenance.js';
 import { adoptImages } from './rawimages.js';
+import { lockedError } from './maintainkey.js';
 import { remoteStatus } from './remote.js';
 import { searchWiki } from './search.js';
 import { readTextFile, splitLines } from './text.js';
@@ -125,6 +126,9 @@ export function ingestStart(root, sourceArg) {
   if (state && state.source !== source) {
     return fail(`上一份來源 ${state.source} 還沒處理完。一次只能處理一份來源`, '先完成它：kb ingest commit；或放棄它：kb ingest abort');
   }
+  // 共享知識庫有維護金鑰時，沒解鎖的工作複本不能入庫
+  const locked = state ? null : lockedError(root, '入庫');
+  if (locked) return locked;
   // 共享知識庫：別人推送了新變更時，先取得再開始，避免兩邊各做各的
   const rs = state ? { origin: null } : remoteStatus(root);
   if (rs.origin && rs.behind > 0) {

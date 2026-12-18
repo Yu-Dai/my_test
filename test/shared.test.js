@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import {
   LIMITS, cloneKb, editCommit, git, ingestCommit, ingestStart, initKb, pullKb, pushKb, remoteStatus, shareKb, validateKbJson,
+  keyCheck, keyRenew, keyState, keyStatus, remoteInfo, unlockKb,
 } from '../src/core/index.js';
 import { cachePathFor, readSyncInfo, syncRemote } from '../src/mcp/cache.js';
 import { loadConfig } from '../src/mcp/config.js';
@@ -38,8 +39,13 @@ function world({ shared = true, name = FIELDS.name } = {}) {
   ingestStart(a, 'raw/spec.md');
   put(a, 'wiki/topic/alpha.md', draft({ title: '阿法' }));
   assert.equal(ingestCommit(a).code, 0);
-  if (shared) assert.equal(shareKb(a, remote).code, 0);
-  return { base, a, remote, cache: path.join(base, 'cache') };
+  let key = '';
+  if (shared) {
+    const r = shareKb(a, remote);
+    assert.equal(r.code, 0);
+    key = /^維護金鑰：(\S+)$/m.exec(r.text)[1];
+  }
+  return { base, a, remote, key, cache: path.join(base, 'cache') };
 }
 
 function addPage(root, name, note) {
@@ -132,9 +138,10 @@ test('share：位置不合適時擋下，且不留下設定', () => {
 });
 
 test('push／pull／clone：兩位維護者輪流作業', () => {
-  const { base, a, remote } = world();
+  const { base, a, remote, key } = world();
   const b = path.join(base, 'b');
   let r = cloneKb(remote, b);
+  assert.equal(unlockKb(b, key).code, 0);
   assert.equal(r.code, 0, r.text);
   assert.equal(head(b), head(a));
   assert.ok(fs.existsSync(path.join(b, 'wiki', 'topic', 'alpha.md')));
@@ -166,9 +173,10 @@ test('push／pull／clone：兩位維護者輪流作業', () => {
 });
 
 test('別人先推送了：push 與 ingest start 都要求先 pull', () => {
-  const { base, a, remote } = world();
+  const { base, a, remote, key } = world();
   const b = path.join(base, 'b');
   cloneKb(remote, b);
+  assert.equal(unlockKb(b, key).code, 0);
   addPage(b, 'from-b');
   pushKb(b);
 
@@ -182,9 +190,10 @@ test('別人先推送了：push 與 ingest start 都要求先 pull', () => {
 });
 
 test('兩邊各自有新變更：不自動合併，說明處理方式且不動任何東西', () => {
-  const { base, a, remote } = world();
+  const { base, a, remote, key } = world();
   const b = path.join(base, 'b');
   cloneKb(remote, b);
+  assert.equal(unlockKb(b, key).code, 0);
   addPage(b, 'from-b');
   pushKb(b);
   addPage(a, 'from-a');
@@ -438,4 +447,101 @@ test('CLI：share、push、pull、clone', () => {
   assert.match(run(a, 'push').stdout, /已推送 1 筆變更/);
   assert.match(run(b, 'pull').stdout, /已取得 1 筆新變更/);
   assert.match(run(b, 'pull').stdout, /已經是最新的/);
+});
+
+// -------------------------------------------------------------------- 維護金鑰
+
+test('維護金鑰：分享時產生，沒解鎖的工作複本不能入庫與推送', () => {
+  const { base, a, remote, key } = world();
+  assert.match(key, /^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/);
+  // 共享位置只存雜湊，不存金鑰本身
+  const stored = fs.readFileSync(path.join(remote, 'kb-maintain.json'), 'utf8');
+  assert.ok(!stored.includes(key) && !stored.includes(key.replaceAll('-', '')));
+  assert.deepEqual(keyState(a), { state: 'unlocked', known: true });
+
+  const b = path.join(base, 'b');
+  cloneKb(remote, b);
+  assert.deepEqual(keyState(b), { state: 'locked', known: true });
+  assert.match(keyStatus(b).text, /未解鎖/);
+  addPage(b, 'from-b');
+  const pushed = pushKb(b);
+  assert.equal(pushed.code, 1);
+  assert.match(pushed.text, /要有維護金鑰才能推送[\s\S]*kb unlock/);
+  put(b, 'raw/more.md', RAW_SPEC);
+  assert.match(ingestStart(b, 'raw/more.md').text, /要有維護金鑰才能入庫/);
+
+  // 金鑰不對、沒輸入
+  assert.match(unlockKb(b, 'AAAA-AAAA-AAAA-AAAA').text, /維護金鑰不對/);
+  assert.match(unlockKb(b, '').text, /沒有輸入維護金鑰/);
+  assert.match(keyCheck(remote, 'AAAA-AAAA-AAAA-AAAA').text, /維護金鑰不對/);
+  assert.equal(keyCheck(remote, key).code, 0);
+  // 不分大小寫、連字號可有可無
+  assert.equal(unlockKb(b, ` ${key.toLowerCase().replaceAll('-', ' ')} `).code, 0);
+  assert.deepEqual(keyState(b), { state: 'unlocked', known: true });
+  assert.equal(pushKb(b).code, 0);
+  assert.equal(ingestStart(b, 'raw/more.md').code, 0);
+});
+
+test('維護金鑰：換新之後舊的解鎖失效；連不上時用上次知道的狀態', () => {
+  const { base, a, remote, key } = world();
+  const b = path.join(base, 'b');
+  cloneKb(remote, b);
+  // 沒解鎖的人不能換金鑰
+  assert.match(keyRenew(b).text, /要有維護金鑰才能更換金鑰/);
+  assert.equal(unlockKb(b, key).code, 0);
+
+  const renewed = keyRenew(a);
+  assert.equal(renewed.code, 0, renewed.text);
+  const next = /^新的維護金鑰：(\S+)$/m.exec(renewed.text)[1];
+  assert.notEqual(next, key);
+  assert.deepEqual(keyState(a), { state: 'unlocked', known: true });
+  assert.deepEqual(keyState(b), { state: 'locked', known: true });
+  assert.match(unlockKb(b, key).text, /維護金鑰不對/);
+
+  // 共享資料夾連不上：甲維持解鎖、乙維持鎖住，並標示是上次知道的狀態
+  const away = `${remote}.away`;
+  fs.renameSync(remote, away);
+  assert.deepEqual(keyState(a), { state: 'unlocked', known: false });
+  assert.deepEqual(keyState(b), { state: 'locked', known: false });
+  assert.match(unlockKb(b, next).text, /連不到共享位置/);
+  fs.renameSync(away, remote);
+  assert.equal(unlockKb(b, next).code, 0);
+});
+
+test('維護金鑰：沒有金鑰的舊共享位置照常運作，之後可以補設', () => {
+  const { base, a, remote } = world();
+  fs.rmSync(path.join(remote, 'kb-maintain.json'));
+  const b = path.join(base, 'b');
+  cloneKb(remote, b);
+  assert.deepEqual(keyState(b), { state: 'none', known: true });
+  assert.match(unlockKb(b, 'AAAA').text, /沒有設定維護金鑰，不需要解鎖/);
+  addPage(b, 'from-b');
+  assert.equal(pushKb(b).code, 0);
+  // 任何維護者都可以替它設定第一把金鑰；設了之後其他人就要解鎖
+  const first = keyRenew(b);
+  assert.equal(first.code, 0, first.text);
+  assert.equal(pullKb(a).code, 0);
+  assert.deepEqual(keyState(a), { state: 'locked', known: true });
+  // 沒有共享位置的知識庫
+  const alone = world({ shared: false }).a;
+  assert.deepEqual(keyState(alone), { state: 'none', known: true });
+  assert.match(unlockKb(alone, 'AAAA').text, /還沒有設定共享位置/);
+});
+
+test('kb remote：回報尚未推送、尚未取得的筆數與金鑰狀態', () => {
+  const { base, a, remote, key } = world();
+  const b = path.join(base, 'b');
+  cloneKb(remote, b);
+  unlockKb(b, key);
+  addPage(b, 'from-b');
+  pushKb(b);
+  addPage(a, 'from-a');
+  const info = JSON.parse(remoteInfo(a, { json: true }).text);
+  assert.deepEqual(info, { origin: remote, reachable: true, untrusted: false, ahead: 1, behind: 1, error: null, key: 'unlocked', keyKnown: true });
+  assert.match(remoteInfo(a).text, /本機尚未推送：1 筆\n共享位置尚未取得：1 筆\n維護金鑰：已解鎖/);
+  // --offline：不連共享位置
+  const offline = JSON.parse(remoteInfo(a, { json: true, offline: true }).text);
+  assert.equal(offline.reachable, null);
+  assert.equal(offline.behind, 1);
+  assert.equal(JSON.parse(remoteInfo(world({ shared: false }).a, { json: true }).text).origin, null);
 });

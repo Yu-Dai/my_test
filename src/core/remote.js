@@ -6,6 +6,7 @@ import path from 'node:path';
 import { LIMITS } from './constants.js';
 import { changes, git, isRepoRoot } from './git.js';
 import { STATE_PATH } from './init.js';
+import { issueKey, keyNotice, keyState, lockedError } from './maintainkey.js';
 import { UNTRUSTED_REASON, trustLocation, untrustedBy, untrustedNext } from './trust.js';
 
 const fail = (message, next) => ({ code: 1, text: `[錯誤] ${message}${next ? `\n  下一步：${next}` : ''}` });
@@ -82,15 +83,26 @@ export function shareKb(root, targetArg) {
     const hint = created ? '確認共享資料夾的寫入權限' : '這個位置已經有別的知識庫的內容。換一個路徑；如果是要加入既有的共享知識庫，請用 kb clone';
     return fail(`推送到 ${target} 失敗：${lastLine(push.stderr)}`, hint);
   }
+  // 新建立的共享位置配一把維護金鑰；加入既有的共享位置時不動它原本的金鑰。
+  let keyLines = [];
+  if (created) {
+    try {
+      keyLines = [keyNotice(issueKey(root, target)), ''];
+    } catch (err) {
+      keyLines = [`注意：維護金鑰沒有建立成功（${err.message}）。之後可以執行 kb key new 補上。`, ''];
+    }
+  }
   return {
     code: 0,
     text: [
       `已共享到：${target}`,
       '',
+      ...keyLines,
       '告訴使用者：',
       `- 要用這個知識庫的人，執行：kb mount add ${JSON.stringify(target.split('\\').join('/'))} --trust`,
       '  （--trust：共享位置在網路磁碟機上時，git 預設會拒絕讀取，加上它表示信任這個位置）',
       `- 其他維護者取得工作複本：kb clone ${target} <本機資料夾>`,
+      '  取得之後要輸入維護金鑰才能入庫與推送：kb unlock <維護金鑰>',
       '之後每次改完內容，執行 kb push 才會讓其他人看到。',
       '共享位置上只會有 git 的儲存檔案（HEAD、objects、refs），看不到 kb.json 與頁面是正常的。',
     ].join('\n'),
@@ -102,6 +114,8 @@ export function pushKb(root) {
   if (!isRepoRoot(root)) return fail(`${root} 不是 git repo`);
   const origin = originUrl(root);
   if (!origin) return fail('這個知識庫還沒有設定共享位置', '第一次共享：kb share <共享資料夾路徑>/<知識庫代號>.git');
+  const blocked = lockedError(root, '推送');
+  if (blocked) return blocked;
   const st = remoteStatus(root);
   if (st.untrusted) return untrusted(origin, `kb trust "${origin}"，然後再執行一次 kb push`);
   if (!st.reachable) return fail(`連不到共享位置 ${origin}（${st.error}）`, '確認共享資料夾連得上再試一次。本機的變更都還在，不會遺失');
@@ -166,4 +180,34 @@ export function cloneKb(remoteArg, dirArg, { trust = false } = {}) {
     return fail(`${remote} 不是知識庫（裡面沒有 kb.json）`, '確認路徑是否正確');
   }
   return { code: 0, text: `已取得工作複本：${dir}\n下一步：切換到該資料夾作業。開始前先 kb pull，完成後 kb push。` };
+}
+
+/**
+ * kb remote：這個工作複本和共享位置的關係，給人看或給其他程式讀（--json）。
+ * @param {{ json?: boolean, offline?: boolean }} [opts] offline：不連共享位置，只回報上次知道的狀態
+ */
+export function remoteInfo(root, { json = false, offline = false } = {}) {
+  if (!isRepoRoot(root)) return fail(`${root} 不是 git repo`);
+  const st = remoteStatus(root, { fetch: !offline });
+  let key = { state: 'none', known: true };
+  let keyError = null;
+  try {
+    key = keyState(root);
+  } catch (err) {
+    keyError = err.message;
+  }
+  const info = { origin: st.origin, reachable: offline ? null : st.reachable, untrusted: st.untrusted, ahead: st.ahead, behind: st.behind, error: st.error ?? keyError, key: key.state, keyKnown: key.known };
+  if (json) return { code: 0, text: JSON.stringify(info) };
+  if (!st.origin) return { code: 0, text: '這個知識庫沒有共享位置。第一次共享：kb share <共享資料夾路徑>/<知識庫代號>.git' };
+  const keyText = { none: '沒有設定維護金鑰', unlocked: '已解鎖', locked: '未解鎖（kb unlock <維護金鑰>）' }[key.state];
+  return {
+    code: 0,
+    text: [
+      `共享位置：${st.origin}`,
+      offline ? '（沒有連線檢查，以下是上次知道的狀態）' : st.reachable ? '連線：正常' : `連線：連不上（${st.error}）`,
+      `本機尚未推送：${st.ahead} 筆`,
+      `共享位置尚未取得：${st.behind} 筆`,
+      `維護金鑰：${keyText}`,
+    ].join('\n'),
+  };
 }
