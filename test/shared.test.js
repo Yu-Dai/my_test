@@ -460,7 +460,8 @@ test('維護金鑰：分享時產生，沒解鎖的工作複本不能入庫與�
   assert.deepEqual(keyState(a), { state: 'unlocked', known: true });
 
   const b = path.join(base, 'b');
-  cloneKb(remote, b);
+  assert.match(cloneKb(remote, b).text, /有維護金鑰：入庫與推送前先執行 kb unlock/);
+  assert.equal(git(b, ['config', '--local', '--get', 'kb.maintainRequired']).stdout.trim(), 'true');
   assert.deepEqual(keyState(b), { state: 'locked', known: true });
   assert.match(keyStatus(b).text, /未解鎖/);
   addPage(b, 'from-b');

@@ -179,7 +179,13 @@ export function cloneKb(remoteArg, dirArg, { trust = false } = {}) {
     fs.rmSync(dir, { recursive: true, force: true });
     return fail(`${remote} 不是知識庫（裡面沒有 kb.json）`, '確認路徑是否正確');
   }
-  return { code: 0, text: `已取得工作複本：${dir}\n下一步：切換到該資料夾作業。開始前先 kb pull，完成後 kb push。` };
+  // 記下這個共享位置有沒有維護金鑰，之後離線也知道這個複本要不要解鎖。
+  let needsKey = false;
+  try {
+    needsKey = keyState(dir).state === 'locked';
+  } catch { /* 金鑰紀錄讀不懂：之後用到時會回報 */ }
+  const keyHint = needsKey ? '\n這個共享知識庫有維護金鑰：入庫與推送前先執行 kb unlock <維護金鑰>。' : '';
+  return { code: 0, text: `已取得工作複本：${dir}\n下一步：切換到該資料夾作業。開始前先 kb pull，完成後 kb push。${keyHint}` };
 }
 
 /**
