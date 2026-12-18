@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import {
   buildSearchIndex, checkKb, editCommit, findUndoTarget, git, ingestAbort, ingestCommit, ingestStart, initKb, lintKb, loadKb,
-  queryTestAdd, queryTestRemove, queryTestRun, readProvenance, readQueryTests, runQueryTests, today, undoLast,
+  queryTestAdd, queryTestRemove, queryTestRun, readProvenance, readQueryTests, runQueryTests, sourceRemove, today, undoLast,
 } from '../src/core/index.js';
 import { CLI, RAW_CODE, RAW_SPEC, SAMPLE_KB, makeKb, makePage } from './helpers.js';
 
@@ -323,4 +323,80 @@ test('CLI：commit、lint、test、undo、rebuild', () => {
   assert.equal(run('check').status, 0);
   assert.equal(status(root), '');
   assert.match(run('rebuild').stdout, /沒有變更/);
+});
+
+// ---- kb source remove ----
+
+/** spec 與 code 兩份來源：alpha、beta 只引用 spec，gamma 兩份都引用，delta 只引用 code。 */
+function twoSourceKb() {
+  const root = seededKb();
+  put(root, 'raw/code.c', RAW_CODE);
+  put(root, 'assets/wave.png', 'PNG');
+  assert.equal(ingestStart(root, 'raw/code.c').code, 0);
+  put(root, 'wiki/topic/gamma.md', draft({ title: '伽瑪', keywords: '[伽瑪, gamma]', sources: '\n  - raw/spec.md#2.1\n  - raw/code.c:L2-L4' },
+    '## 內容\n\n規格說的事。程式說的事。見 [[topic/alpha]]。\n\n![波形圖](assets/wave.png)\n\n## 相關頁面\n\n## 來源\n'));
+  put(root, 'wiki/topic/delta.md', draft({ title: '德塔', keywords: '[德塔, delta]', sources: '\n  - raw/code.c:L2-L4' }, linked('topic/gamma')));
+  const r = ingestCommit(root);
+  assert.equal(r.code, 0, r.text);
+  return root;
+}
+
+test('source remove：還有頁面引用時只列出要處理的頁面，什麼都不動', () => {
+  const root = twoSourceKb();
+  const head = git(root, ['rev-parse', 'HEAD']).stdout;
+  const r = sourceRemove(root, 'raw/spec.md');
+  assert.equal(r.code, 1);
+  assert.match(r.text, /還有 3 頁引用 raw\/spec\.md/);
+  assert.match(r.text, /只引用這份來源，刪除頁面檔.*topic\/alpha、topic\/beta/);
+  assert.match(r.text, /還引用其他來源.*topic\/gamma/);
+  assert.equal(git(root, ['rev-parse', 'HEAD']).stdout, head);
+  assert.equal(status(root), '');
+  assert.ok(exists(root, 'raw/spec.md'));
+  assert.equal(sourceRemove(root, 'raw/nope.md').code, 1);
+});
+
+test('source remove：頁面處理好之後，刪來源檔、清紀錄、拿掉不適用的測試題，一筆 commit', () => {
+  const root = twoSourceKb();
+  assert.equal(queryTestAdd(root, { terms: '阿法', expect: 'topic/alpha' }).code, 0);
+  assert.equal(queryTestAdd(root, { terms: '德塔', expect: 'topic/delta' }).code, 0);
+  fs.rmSync(path.join(root, 'wiki', 'topic', 'alpha.md'));
+  fs.rmSync(path.join(root, 'wiki', 'topic', 'beta.md'));
+  // gamma 拿掉 spec 的引用，但還連到已刪除的 alpha：要擋下
+  put(root, 'wiki/topic/gamma.md', draft({ title: '伽瑪', keywords: '[伽瑪, gamma]', sources: '\n  - raw/code.c:L2-L4' },
+    '## 內容\n\n程式說的事。見 [[topic/alpha]]。\n\n## 相關頁面\n\n## 來源\n'));
+  const blocked = sourceRemove(root, 'raw/spec.md');
+  assert.equal(blocked.code, 1);
+  assert.match(blocked.text, /指到不存在的頁面/);
+  assert.ok(exists(root, 'raw/spec.md'), '沒通過就不動來源檔');
+
+  put(root, 'wiki/topic/gamma.md', draft({ title: '伽瑪', keywords: '[伽瑪, gamma]', sources: '\n  - raw/code.c:L2-L4' },
+    '## 內容\n\n程式說的事。見 [[topic/delta]]。\n\n## 相關頁面\n\n## 來源\n'));
+  const before = commits(root).length;
+  const r = sourceRemove(root, 'spec.md');
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /已移除來源：raw\/spec\.md/);
+  assert.equal(commits(root).length, before + 1);
+  assert.match(commits(root)[0], /^remove: raw\/spec\.md \[/);
+  assert.equal(status(root), '');
+  assert.ok(!exists(root, 'raw/spec.md') && exists(root, 'raw/code.c'));
+  assert.ok(!exists(root, 'assets/wave.png'), '只有被改掉的頁面用過、現在沒人用的圖片一起刪');
+  const prov = readProvenance(root);
+  assert.deepEqual(Object.keys(prov.sources), ['raw/code.c']);
+  assert.deepEqual(prov.sources['raw/code.c'].pages, ['topic/delta', 'topic/gamma']);
+  assert.deepEqual(readQueryTests(root).tests.map((t) => t.expect), [['topic/delta']]);
+  assert.ok(!read(root, 'index.md').includes('topic/alpha') && read(root, 'index.md').includes('topic/gamma'));
+  assert.match(read(root, 'wiki/topic/gamma.md'), new RegExp(`updated: ${today()}`));
+  assert.match(read(root, 'log.md'), /remove \| raw\/spec\.md/);
+  assert.deepEqual(codes(checkKb(root).issues, 'error'), []);
+  // 移除後把檔案放回去，會被當成全新的來源
+  put(root, 'raw/spec.md', RAW_SPEC);
+  assert.match(ingestStart(root).text, /raw\/spec\.md（尚未處理）/);
+});
+
+test('source remove：有來源正在處理、或同時動了其他來源時拒絕', () => {
+  const root = twoSourceKb();
+  put(root, 'raw/new.md', '# 新的\n');
+  assert.match(sourceRemove(root, 'raw/spec.md').text, /其他來源檔被新增、修改或刪除：raw\/new\.md/);
+  assert.equal(ingestStart(root, 'raw/new.md').code, 0);
+  assert.match(sourceRemove(root, 'raw/spec.md').text, /目前有來源正在處理中/);
 });

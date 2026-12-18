@@ -9,7 +9,7 @@ import {
   searchWiki, staleIndexes, toPosix, validatePage, writeIndexes, pathToPageId, listFiles,
   initKb, ingestAbort, ingestCommit, ingestKeep, ingestPart, ingestStart, ingestStatus,
   cloneKb, pullKb, pushKb, shareKb,
-  changes, editCommit, git, isRepoRoot, lintKb, queryTestAdd, queryTestRemove, queryTestRun, undoLast,
+  changes, editCommit, git, isRepoRoot, lintKb, queryTestAdd, queryTestRemove, queryTestRun, sourceRemove, undoLast,
   trustLocation, configGet, configPath, configSet, configUnset, mountAdd, mountDisable, mountEnable, mountList, mountRemove,
 } from '../core/index.js';
 
@@ -27,6 +27,8 @@ const USAGE = `用法：kb <指令> [參數] [--kb <知識庫路徑>]
 
   commit "<說明>"       commit 與來源無關的頁面修改（修錯字、補關鍵字、修 lint 問題）
   undo                  撤銷最近一次 ingest 或 commit
+  source remove <來源檔>  把一份來源從知識庫移除：先把引用它的頁面刪除或改掉，再執行；
+                        還有頁面引用時只列出要處理的頁面，不會動任何東西
   lint                  完整檢查：格式、孤立頁面、來源狀態、沒用到的圖片、檢索測試
   test                  執行檢索測試
   test add --terms "<關鍵字,關鍵字>" --expect <頁面代號> [--rank <名次>]
@@ -181,6 +183,13 @@ const commands = {
 
   undo(opts) {
     return done(undoLast(needRoot(opts)));
+  },
+
+  source(opts) {
+    const root = needRoot(opts);
+    const sub = opts._.shift();
+    if (sub !== 'remove') fail(`不認得的指令：kb source ${sub ?? ''}`.trim(), 'kb source remove <來源檔>，例如 kb source remove raw/spec.md');
+    return done(sourceRemove(root, opts._[0]));
   },
 
   test(opts) {

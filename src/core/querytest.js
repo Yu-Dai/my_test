@@ -39,7 +39,7 @@ export function readQueryTests(root) {
   return { tests: data.tests, error: null };
 }
 
-function writeQueryTests(root, tests) {
+export function writeQueryTests(root, tests) {
   fs.mkdirSync(path.dirname(abs(root)), { recursive: true });
   const rows = tests.map((t) => `    ${JSON.stringify({ terms: t.terms, expect: t.expect, max_rank: t.max_rank })}`);
   fs.writeFileSync(abs(root), `{\n  "schema_version": ${SCHEMA_VERSION},\n  "tests": [${rows.length ? `\n${rows.join(',\n')}\n  ` : ''}]\n}\n`);
