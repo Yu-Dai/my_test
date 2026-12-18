@@ -26,7 +26,7 @@ import { loadKb } from './kb.js';
 import { lockedError } from './maintainkey.js';
 import { PROVENANCE_PATH, emptyProvenance, hashFile, refreshPages, writeProvenance } from './provenance.js';
 import { QUERY_TESTS_PATH, describeFailure, runQueryTests, writeQueryTests } from './querytest.js';
-import { remoteStatus } from './remote.js';
+import { remoteStatus, sharedBranch } from './remote.js';
 
 const STATE_FILE = 'kb-merge.json';
 const GENERATED = ['index.md', '.kb/search-index.json', PROVENANCE_PATH, LOG_PATH, QUERY_TESTS_PATH];
@@ -35,7 +35,6 @@ const MARKERS = /^(<{7}|={7}|>{7})( |$)/m;
 const fail = (message, next) => ({ code: 1, text: `[錯誤] ${message}${next ? `\n  下一步：${next}` : ''}` });
 const abs = (root, rel) => path.join(root, ...rel.split('/'));
 const lastLine = (s) => s.split('\n').filter(Boolean).pop() ?? '';
-const branchOf = (root) => git(root, ['branch', '--show-current']).stdout.trim() || 'main';
 
 function statePath(root) {
   const dir = git(root, ['rev-parse', '--absolute-git-dir']).stdout.trim();
@@ -125,13 +124,18 @@ export function mergeStart(root) {
   if (!hasIdentity(root)) return fail('git 還沒設定使用者名稱與信箱，無法建立 commit', '請使用者先執行：git config --global user.name "姓名" 與 git config --global user.email "信箱"');
   const blocked = lockedError(root, '合併');
   if (blocked) return blocked;
-  const st = remoteStatus(root);
-  if (!st.origin) return fail('這個知識庫還沒有設定共享位置，沒有要合併的對象');
+  // 先取得共享位置的最新狀態，再決定要和哪個分支比（在另外開的工作區裡，目前的分支只存在本機）。
+  const probe = remoteStatus(root);
+  if (!probe.origin) return fail('這個知識庫還沒有設定共享位置，沒有要合併的對象');
+  const branch = sharedBranch(root);
+  const st = probe.reachable ? remoteStatus(root, { fetch: false, branch }) : probe;
+  st.reachable = probe.reachable;
+  st.error = probe.error;
   if (!st.reachable) return fail(`連不到共享位置 ${st.origin}（${st.error}）`, '確認共享資料夾連得上再試一次');
   if (st.behind === 0) return { code: 0, text: `共享位置沒有新的變更，不需要合併。${st.ahead ? `本機有 ${st.ahead} 筆變更尚未推送：kb push` : ''}` };
   if (st.ahead === 0) return { code: 0, text: `本機沒有自己的新變更，直接取得就可以：kb pull（共享位置有 ${st.behind} 筆新變更）` };
 
-  const theirs = `origin/${branchOf(root)}`;
+  const theirs = `origin/${branch}`;
   const base = git(root, ['merge-base', 'HEAD', theirs]).stdout.trim();
   if (!base) return fail('本機與共享位置沒有共同的起點，無法合併', '確認這個工作複本是從這個共享位置取得的');
   const changedByThem = git(root, ['diff', '--name-only', '-z', base, theirs]).stdout.split('\0').filter(Boolean);

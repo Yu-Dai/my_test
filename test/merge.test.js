@@ -204,3 +204,18 @@ test('kb merge：檢索測試兩邊的題目都保留；對應表與紀錄的合
   assert.equal(mergeLog('# 紀錄\n\n## [d] 共同\n\n## [d] 甲的\n', '# 紀錄\n\n## [d] 共同\n\n## [d] 乙的\n'), '# 紀錄\n\n## [d] 共同\n\n## [d] 乙的\n\n## [d] 甲的\n');
   assert.deepEqual(mergeQueryTests({ tests: [{ terms: ['a'], expect: ['x/y'], max_rank: 3 }] }, { tests: [{ terms: ['a'], expect: ['x/y'], max_rank: 3 }] }).length, 1);
 });
+
+test('kb merge：在另外開的工作區裡（分支只存在本機）也和共享位置的分支合併', () => {
+  const { base, a, b } = world();
+  ingest(a, 'gamma', '伽瑪');
+  ingest(b, 'beta', '貝他');
+  ok(pushKb(b));
+  const tree = path.join(base, 'tree');
+  assert.ok(git(a, ['worktree', 'add', '-q', '-b', 'work/merge', tree]).ok);
+  assert.match(ok(mergeStart(tree)).text, /本機 1 筆變更、共享位置 1 筆變更/);
+  ok(mergeCommit(tree));
+  assert.ok(exists(tree, 'wiki/topic/beta.md') && exists(tree, 'wiki/topic/gamma.md'));
+  // 主工作區用快轉接上，然後推送
+  assert.ok(git(a, ['merge', '-q', '--ff-only', 'work/merge']).ok);
+  ok(pushKb(a));
+});

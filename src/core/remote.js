@@ -24,10 +24,10 @@ export function originUrl(root) {
  * @returns {{ origin: string|null, reachable: boolean, untrusted: boolean, ahead: number, behind: number, error: string|null }}
  *   untrusted：連不上的原因是 git 無法確認共享位置的擁有者而拒絕
  */
-export function remoteStatus(root, { fetch = true } = {}) {
+export function remoteStatus(root, { fetch = true, branch: branchArg } = {}) {
   const origin = originUrl(root);
   if (!origin) return { origin: null, reachable: false, untrusted: false, ahead: 0, behind: 0, error: null };
-  const branch = branchOf(root);
+  const branch = branchArg ?? branchOf(root);
   let reachable = true;
   let isUntrusted = false;
   let error = null;
@@ -45,6 +45,19 @@ export function remoteStatus(root, { fetch = true } = {}) {
   }
   const [ahead, behind] = r.stdout.trim().split(/\s+/).map(Number);
   return { origin, reachable, untrusted: isUntrusted, ahead, behind, error };
+}
+
+/**
+ * 共享位置上和這個工作區對應的分支。平常就是目前的分支；
+ * 在另外開的工作區（git worktree）裡，目前的分支只存在本機，這時用共享位置唯一的那個分支。
+ * 要在 fetch 之後呼叫。
+ */
+export function sharedBranch(root) {
+  const current = branchOf(root);
+  if (git(root, ['rev-parse', '-q', '--verify', `refs/remotes/origin/${current}`]).ok) return current;
+  const remote = git(root, ['for-each-ref', '--format=%(refname:short)', 'refs/remotes/origin']).stdout
+    .split('\n').map((name) => name.trim().replace(/^origin\//, '')).filter((name) => name && name !== 'HEAD' && name !== 'origin');
+  return remote.length === 1 ? remote[0] : current;
 }
 
 export function isBareRepo(dir) {
