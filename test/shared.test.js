@@ -189,7 +189,7 @@ test('別人先推送了：push 與 ingest start 都要求先 pull', () => {
   assert.equal(ingestStart(a, 'raw/code.c').code, 0);
 });
 
-test('兩邊各自有新變更：不自動合併，說明處理方式且不動任何東西', () => {
+test('兩邊各自有新變更：pull 不動任何東西，說明要用 kb merge start', () => {
   const { base, a, remote, key } = world();
   const b = path.join(base, 'b');
   cloneKb(remote, b);
@@ -204,8 +204,7 @@ test('兩邊各自有新變更：不自動合併，說明處理方式且不動�
   assert.match(push.text, /要先取得才能推送[\s\S]*兩邊都有變更/);
   const pull = pullKb(a);
   assert.equal(pull.code, 1);
-  assert.match(pull.text, /本機與共享位置各自有新的變更（本機 1 筆、共享位置 1 筆），無法自動合併/);
-  assert.match(pull.text, /轉告使用者，不要自行處理[\s\S]*kb undo[\s\S]*kb pull[\s\S]*kb ingest/);
+  assert.match(pull.text, /本機與共享位置各自有新的變更（本機 1 筆、共享位置 1 筆）[\s\S]*kb merge start/);
   assert.equal(head(a), before);
   assert.equal(git(a, ['status', '--porcelain']).stdout, '');
   assert.ok(fs.existsSync(path.join(a, 'wiki', 'topic', 'from-a.md')));

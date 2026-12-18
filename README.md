@@ -232,6 +232,13 @@ kb trust <共享路徑>                 信任共享位置（git 拒絕讀取時
 kb push                             把本機的變更推到共享位置
 kb pull                             取得別人推送的變更
 kb clone <共享路徑> <本機資料夾>     其他維護者取得工作複本；可加 --trust
+kb merge start                      本機與共享位置各自有新變更時開始合併；兩邊都改過的頁面列為待處理
+kb merge status                     目前的合併狀況；可加 --json
+kb merge show <頁面> <base|mine|theirs>   看其中一個版本（分開之前、本機、共享位置）
+kb merge take <頁面或路徑> <mine|theirs>  整個採用其中一邊
+kb merge resolve <頁面>             頁面檔已經寫成合併後的內容，標記為已處理
+kb merge commit                     檢查、重新產生索引與對應表，建立合併的 commit
+kb merge abort                      放棄合併
 kb remote                           和共享位置的關係：尚未推送、尚未取得的筆數與金鑰狀態；可加 --json、--offline
 kb unlock <維護金鑰>                 輸入維護金鑰，解鎖後才能入庫與推送
 kb key                              顯示這個工作複本的金鑰狀態
@@ -254,6 +261,10 @@ kb key check <共享路徑> <維護金鑰>   還沒取得工作複本前，確�
   金鑰是防誤改用的：對共享資料夾有寫入權限的人仍然可以繞過 kb 直接用 git 推送，真正的權限要用資料夾的寫入權限控管。
 - 作業習慣：開始前 `kb pull`，完成後 `kb push`。
 - 別人推送了新變更時，`kb ingest start` 與 `kb push` 會要求先 `kb pull`。
+- 本機與共享位置各自有新變更時，`kb pull` 會請你改用 `kb merge start`。只有一邊改過的頁面直接採用；
+  索引、來源對應表、紀錄、檢索測試不算衝突，`kb merge commit` 時把兩邊的內容合起來重新產生；
+  兩邊都改過的頁面列為待處理，工作區先放本機的版本（不會有衝突記號），用 `kb merge show` 看三個版本後寫回合併的內容並 `kb merge resolve`，
+  或用 `kb merge take` 整個採用一邊。完成前不會動到已經 commit 的內容，`kb merge abort` 可以隨時放棄。
 - 兩位維護者各自做了變更、誰都還沒取得對方的版本時，**不會自動合併**：索引、對應表、log 是產生出來的檔案，
   兩邊同時修改一定衝突。`kb pull` 會說明處理方式（撤銷本機變更、取得對方版本、重新 ingest）。
 - 共享資料夾的路徑只存在維護者的 git 設定與使用者的 MCP 設定檔，不會寫進知識庫內容。

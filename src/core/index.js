@@ -22,5 +22,6 @@ export * from './remove.js';
 export * from './trust.js';
 export * from './remote.js';
 export * from './maintainkey.js';
+export * from './merge.js';
 export * from './userconfig.js';
 export * from './mount.js';

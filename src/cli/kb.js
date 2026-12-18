@@ -9,6 +9,7 @@ import {
   searchWiki, staleIndexes, toPosix, validatePage, writeIndexes, pathToPageId, listFiles,
   initKb, ingestAbort, ingestCommit, ingestKeep, ingestPart, ingestStart, ingestStatus,
   cloneKb, pullKb, pushKb, shareKb, remoteInfo, unlockKb, keyCheck, keyRenew, keyStatus,
+  mergeStart, mergeStatus, mergeShow, mergeTake, mergeResolve, mergeCommit, mergeAbort,
   changes, editCommit, git, isRepoRoot, lintKb, queryTestAdd, queryTestRemove, queryTestRun, sourceRemove, undoLast,
   trustLocation, configGet, configPath, configSet, configUnset, mountAdd, mountDisable, mountEnable, mountList, mountRemove,
 } from '../core/index.js';
@@ -39,6 +40,13 @@ const USAGE = `用法：kb <指令> [參數] [--kb <知識庫路徑>]
   share <共享路徑>      第一次把知識庫放上共享資料夾，慣例路徑 <共享資料夾>/<代號>.git
   push                  把本機的變更推到共享位置
   pull                  取得共享位置上別人推送的變更
+  merge start           本機與共享位置各自有新變更時，開始合併；兩邊都改過的頁面會列為待處理
+  merge status          目前的合併狀況；可加 --json
+  merge show <頁面> <base|mine|theirs>   看其中一個版本（分開之前、本機、共享位置）
+  merge take <頁面或路徑> <mine|theirs>  整個採用其中一邊
+  merge resolve <頁面>  頁面檔已經寫成合併後的內容，標記為已處理
+  merge commit          檢查並重新產生索引與對應表，建立合併的 commit
+  merge abort           放棄合併，回到開始之前
   clone <共享路徑> <資料夾>  從共享位置取得工作複本（其他維護者用）；可加 --trust
   remote                顯示和共享位置的關係：尚未推送、尚未取得的筆數與金鑰狀態；可加 --json、--offline
   unlock <維護金鑰>     輸入維護金鑰。共享知識庫有金鑰時，解鎖後才能入庫與推送
@@ -161,6 +169,19 @@ const commands = {
 
   clone(opts) {
     return done(cloneKb(opts._[0], opts._[1], { trust: opts.trust }));
+  },
+
+  merge(opts) {
+    const root = needRoot(opts);
+    const sub = opts._.shift();
+    if (sub === 'start') return done(mergeStart(root));
+    if (sub === 'status') return done(mergeStatus(root, { json: opts.json }));
+    if (sub === 'show') return done(mergeShow(root, opts._[0], opts._[1]));
+    if (sub === 'take') return done(mergeTake(root, opts._[0], opts._[1]));
+    if (sub === 'resolve') return done(mergeResolve(root, opts._[0]));
+    if (sub === 'commit') return done(mergeCommit(root));
+    if (sub === 'abort') return done(mergeAbort(root));
+    fail(`merge 後面要接 start、status、show、take、resolve、commit、abort 其中之一${sub ? `，目前是「${sub}」` : ''}`, '開始合併：kb merge start');
   },
 
   remote(opts) {

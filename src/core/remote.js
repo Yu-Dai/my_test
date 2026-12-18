@@ -144,12 +144,10 @@ export function pullKb(root) {
   if (st.behind === 0) return { code: 0, text: `已經是最新的，沒有新的變更。${st.ahead ? `本機有 ${st.ahead} 筆變更尚未推送：kb push` : ''}` };
   if (st.ahead > 0) {
     return fail(
-      `本機與共享位置各自有新的變更（本機 ${st.ahead} 筆、共享位置 ${st.behind} 筆），無法自動合併`,
+      `本機與共享位置各自有新的變更（本機 ${st.ahead} 筆、共享位置 ${st.behind} 筆），不能只用取得的方式接上`,
       [
-        '這需要維護者決定，請把以下內容轉告使用者，不要自行處理：',
-        '    索引、對應表、log 是產生出來的檔案，兩邊同時修改一定會衝突，所以這裡不自動合併。',
-        `    做法：用 kb undo 逐筆撤銷本機這 ${st.ahead} 筆變更（來源檔會留著），執行 kb pull 取得共享位置的版本，再重新 kb ingest。`,
-        '    為了避免再發生：開始作業前先 kb pull，作業完成後馬上 kb push。',
+        '執行 kb merge start：只有一邊改過的頁面會直接採用，兩邊都改過的頁面會列出來等你處理，完成前不會動到已經 commit 的內容。',
+        '    為了少遇到這種情況：開始作業前先 kb pull，作業完成後馬上 kb push。',
       ].join('\n'),
     );
   }
