@@ -23,6 +23,7 @@ const asList = (v) => (Array.isArray(v) ? v : v === undefined || v === null || v
 const q = (s) => JSON.stringify(s);
 
 function noMounts(mounts) {
+  if (mounts.scope) return `使用者指定這場對話只查：${mounts.scope.join('、')}，但這些知識庫目前都沒有掛載。\n下一步：告訴使用者這個範圍裡沒有可以查的知識庫，請他改選範圍。不要改查其他知識庫。`;
   const out = ['目前沒有掛載任何知識庫。'];
   if (mounts.problems.length) out.push('', '問題：', ...mounts.problems.map((p) => `- ${p}`));
   out.push('', '下一步：請使用者檢查 wiki MCP 的設定檔，確認 knowledge_bases 列出的路徑存在且是知識庫資料夾。設定檔範例：', CONFIG_EXAMPLE);
@@ -38,6 +39,9 @@ function pickKb(mounts, name) {
     return { error: `需要指定 kb。可用的知識庫代號：${names.join('、')}` };
   }
   const kb = mounts.get(String(name).trim());
+  if (!kb && mounts.outside?.(String(name).trim())) {
+    return { error: `知識庫「${name}」不在這場對話要查的範圍內。使用者指定只查：${names.join('、') || '（範圍內的知識庫目前都沒有掛載）'}。\n下一步：只用範圍內的知識庫回答，不要再查其他知識庫，也不要用其他知識庫的內容；範圍內查不到就明說查不到。` };
+  }
   if (!kb) return { error: `沒有「${name}」這個知識庫。可用的知識庫代號：${names.join('、')}\n下一步：改用上面其中一個代號再呼叫一次。` };
   return { kb };
 }
@@ -265,6 +269,14 @@ function renderPage(mounts, kb, page) {
   }
   if (linkLines.length) out.push('--- 本頁連到的頁面（可用 ReadWiki 讀取）---', ...linkLines, '');
   if (page.sources.length) out.push('--- 本頁的來源（可用 FetchRaw 讀取，path 直接填下面的寫法）---', ...page.sources.map((s) => `- ${s.ref}`), '');
+  // 別的知識庫有同代號或同標題的頁面時主動說：模型通常讀到第一個就回答，兩邊寫的不一樣也不會發現。
+  const sameTitle = (other) => other.title.trim().toLowerCase() === page.title.trim().toLowerCase();
+  const twins = [];
+  for (const other of mounts.all()) {
+    if (other === kb) continue;
+    for (const p of other.pageList) if (p.id === page.id || sameTitle(p)) twins.push(`- ReadWiki(kb=${q(other.name)}, pages=[${q(p.id)}])｜${p.title}｜${p.summary}`);
+  }
+  if (twins.length) out.push('--- 其他知識庫也有同主題的頁面（不同人整理的，內容可能有出入：回答前也要讀；說法不同時每一種都列出來並標明出處）---', ...twins, '');
   const images = [...new Map(page.images.map((i) => [i.path, i])).values()];
   if (images.length) out.push('--- 本頁的圖片（需要看圖時用 FetchImage 讀取，path 直接填下面的寫法）---', ...images.map((i) => `- ${imageUrl(kb, i.path)}｜${i.alt}`), '');
   return out.join('\n');
