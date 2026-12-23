@@ -47,9 +47,12 @@ function preflight(root) {
   return null;
 }
 
-function pendingText(root, kb) {
+function pendingText(root, kb, { afterWork = false } = {}) {
   const pending = pendingSources(root, kb.rawFiles, readProvenance(root));
   if (pending.length === 0) return { pending, text: 'raw/ 裡的來源都已經處理完了。' };
+  // 外層的程式自己安排每一份來源由誰處理時（一段對話只處理一份），不提示「處理下一份」：
+  // 提示了，處理完這一份的一方會接著去開下一份，和外層的安排撞在一起。
+  if (afterWork && process.env.KB_ONE_SOURCE_PER_RUN === '1') return { pending, text: '' };
   const lines = pending.map((p) => `- ${p.path}（${p.state === 'new' ? '尚未處理' : '內容有更新'}）`);
   return { pending, text: `還有 ${pending.length} 份來源待處理：\n${lines.join('\n')}\n處理下一份：kb ingest start ${pending[0].path}` };
 }
@@ -227,11 +230,11 @@ export function ingestStart(root, sourceArg, opts = {}) {
     '   - 檔名只能用小寫英數加連字號，中文寫在 title。不要寫 updated 欄位。',
     ...(hasImages ? ['   - 來源裡有圖片。要把圖放進頁面時，路徑照來源裡的 assets/… 原樣複製，並寫 ![說明這張圖的內容](assets/…)。說明文字必填：你看不到圖，依圖片前後的文字與圖說來寫；前後文沒說明內容的圖就不要放。'] : []),
     '4. 寫完執行：kb ingest commit',
-    '   它會檢查所有頁面。有錯誤就照訊息修正，再執行一次 kb ingest commit，直到通過。',
+    '   它會檢查所有頁面；沒有通過時，訊息會寫出每一項要怎麼修正。',
     '不要修改 index.md、log.md、.kb/、raw/ 裡的任何檔案，也不要自己執行 git 指令。',
     '',
     `== 現有分類 ==`,
-    cats.length ? cats.join('、') : '（還沒有任何頁面，請依 SCHEMA.md 決定分類）',
+    cats.length ? `${cats.join('、')}\n（有合適的就用；主題不一樣就新增分類，照 SCHEMA.md 的分類方式命名）` : '（還沒有任何頁面，請依 SCHEMA.md 的分類方式決定分類）',
     '',
     '== 可能相關的既有頁面（檔案在 wiki/<代號>.md）==',
     related.length ? related.map((p) => `- ${p.id}｜${p.title}｜${p.summary}${p.cites ? '【已引用這份來源】' : ''}`).join('\n') : '（沒有）',
@@ -291,7 +294,7 @@ export function ingestStatus(root) {
     }
     out.push(`正在處理：${state.source}`, pages.length ? `已變更的頁面：\n${pages.map((c) => `- ${c.path}（${{ added: '新增', modified: '修改', deleted: '刪除' }[c.kind]}）`).join('\n')}` : '還沒有變更任何頁面。', '寫完後執行：kb ingest commit；要放棄：kb ingest abort', '');
   } else out.push('目前沒有正在處理的來源。', '');
-  out.push(pendingText(root, kb).text);
+  out.push(pendingText(root, kb, { afterWork: true }).text);
   return { code: 0, text: out.join('\n') };
 }
 
@@ -440,7 +443,7 @@ function finalize(root, { kind, source, note, update = null, cmd }) {
   const out = [kind === 'ingest' ? `ingest 完成：${source}` : `已 commit：${note}`, ...summary, `- commit：${headShort(root)}（${message}）`];
   if (warns.length) out.push('', `有 ${warns.length} 個警告（不影響這次 commit）：`, ...warns.map((i) => `- ${i.file}：${i.message}`));
   if (others.length) out.push('', `以下變更不屬於 ingest，沒有納入 commit：${others.map((c) => c.path).join('、')}`);
-  out.push('', pendingText(root, final).text);
+  out.push('', pendingText(root, final, { afterWork: true }).text);
   const rs = remoteStatus(root, { fetch: false });
   if (rs.origin && rs.ahead > 0) out.push('', `這個知識庫有共享位置，目前有 ${rs.ahead} 筆變更尚未推送。這一批都處理完後執行：kb push`);
   return { code: 0, text: out.join('\n') };

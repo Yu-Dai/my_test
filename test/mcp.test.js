@@ -393,7 +393,33 @@ test('SearchWiki：不指定 kb 時跨知識庫', () => {
   const out = searchWikiTool(m, { terms: ['fifo'], limit: 30 });
   assert.match(out, /知識庫 other｜頁面 topic\/alpha/);
   assert.match(out, /知識庫 sample-uart｜頁面 uart\/fifo-and-interrupt/);
-  assert.doesNotMatch(searchWikiTool(m, { terms: ['fifo'], kb: 'other' }), /sample-uart｜頁面/);
+});
+
+test('SearchWiki：指定 kb 而且有結果時，另外列出其他知識庫的命中', () => {
+  const m = new Mounts([SAMPLE_KB, otherKb({ 'wiki/topic/alpha.md': makePage({ title: 'FIFO 筆記' }) })]);
+  const out = searchWikiTool(m, { terms: ['fifo'], kb: 'other' });
+  const [own, others] = out.split('--- 你指定了 kb="other"，但其他知識庫也有命中');
+  assert.match(own, /知識庫 other｜頁面 topic\/alpha/);
+  assert.doesNotMatch(own, /sample-uart｜頁面/, '指定的知識庫自己的結果裡不混進別的知識庫');
+  assert.match(others, /知識庫 sample-uart｜頁面 uart\/fifo-and-interrupt/);
+  assert.doesNotMatch(searchWikiTool(m, { terms: ['不存在的詞zzz', 'FIFO 筆記'], kb: 'other' }), /其他知識庫也有命中/, '其他知識庫沒有命中時不多說');
+});
+
+test('SearchWiki：命中不只一個知識庫時，下一步示範每個知識庫各一頁一起讀', () => {
+  const m = new Mounts([SAMPLE_KB, otherKb({ 'wiki/topic/alpha.md': makePage({ title: 'FIFO 筆記' }) })]);
+  const out = searchWikiTool(m, { terms: ['fifo'], limit: 30 });
+  assert.match(out, /下一步：ReadWiki\(pages=\[[^\]]*"other:topic\/alpha"[^\]]*\]\)|下一步：ReadWiki\(pages=\[[^\]]*"sample-uart:[^\]]*"other:topic\/alpha"/);
+  assert.match(out, /不要只看標題、也不要只讀第一筆/);
+});
+
+test('ReadWiki：不填 kb，代號前面加知識庫代號，一次讀不同知識庫的頁面', () => {
+  const m = new Mounts([SAMPLE_KB, otherKb({ 'wiki/topic/alpha.md': makePage({ title: 'FIFO 筆記' }) })]);
+  for (const pages of [['sample-uart:uart/baud-rate', 'other:topic/alpha'], ['sample-uart/uart/baud-rate', 'other/topic/alpha']]) {
+    const out = readWiki(m, { pages });
+    assert.match(out, /===== 知識庫 sample-uart｜頁面 uart\/baud-rate =====/);
+    assert.match(out, /===== 知識庫 other｜頁面 topic\/alpha =====/);
+    assert.doesNotMatch(out, /沒有讀到的頁面/);
+  }
 });
 
 // --------------------------------------------------------------------- ReadWiki
@@ -628,4 +654,18 @@ test('端到端：設定檔不存在時 server 仍啟動，工具回報怎麼修
   } finally {
     await client.close();
   }
+});
+
+test('ReadWiki：列出其他知識庫裡提到這一頁關鍵字的頁面（至少命中兩個關鍵字）', () => {
+  const body = (text) => `## 內容\n\n${text}\n\n## 相關頁面\n\n- 無\n\n## 來源\n\n- raw/spec.md#2.1\n`;
+  const m = new Mounts([SAMPLE_KB, otherKb({
+    'wiki/topic/alpha.md': makePage({ title: '調整紀錄', keywords: '[紀錄]', aliases: '[]' }, body('把 BRR 改成 26，鮑率就是 115200，檔案在 board/uart.cfg。')),
+    'wiki/topic/beta.md': makePage({ title: '無關的頁面', keywords: '[雜記]', aliases: '[]' }, body('只順帶提到 BRR 一次。')),
+  })]);
+  const out = readWiki(m, { kb: 'sample-uart', pages: ['uart/baud-rate'] });
+  const related = out.split('--- 其他知識庫裡也提到這一頁關鍵字的頁面')[1] ?? '';
+  assert.match(related, /ReadWiki\(kb="other", pages=\["topic\/alpha"\]\)｜調整紀錄/);
+  assert.match(related, /命中：.*board\/uart\.cfg/, '附上命中的那一句，看得出值不值得讀');
+  assert.doesNotMatch(related, /topic\/beta/, '只命中一個關鍵字的不算相關');
+  assert.doesNotMatch(readWiki(new Mounts([SAMPLE_KB]), { pages: ['uart/baud-rate'] }), /其他知識庫裡也提到/, '只有一個知識庫時不列');
 });
